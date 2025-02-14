@@ -7,7 +7,10 @@ interface NotionBlock {
   
   interface RichText {
     type: 'text';
-    text: { content: string };
+    text: { 
+      content: string;
+      link?: { url: string } | null;
+    };
     annotations: {
       bold: boolean;
       italic: boolean;
@@ -27,10 +30,13 @@ interface NotionBlock {
     };
   };
   
-  const createRichText = (content: string, annotations: Partial<RichText['annotations']> = {}): RichText => {
+  const createRichText = (content: string, annotations: Partial<RichText['annotations']> = {}, link?: string): RichText => {
     return {
       type: "text",
-      text: { content },
+      text: { 
+        content,
+        ...(link ? { link: { url: link } } : {})
+      },
       annotations: {
         bold: false,
         italic: false,
@@ -77,6 +83,33 @@ interface NotionBlock {
       
       let i = 0;
       while (i < text.length) {
+        // Check for inline link
+        if (text[i] === '[' && text.indexOf('](', i + 1) !== -1) {
+          const closeBracket = text.indexOf('](', i);
+          const closeParenthesis = text.indexOf(')', closeBracket + 2);
+          
+          if (closeParenthesis !== -1) {
+            if (currentText) {
+              segments.push(createRichText(currentText, {...currentAnnotations}));
+              currentText = '';
+            }
+            
+            const linkText = text.slice(i + 1, closeBracket);
+            const linkUrl = text.slice(closeBracket + 2, closeParenthesis);
+            
+            // Parse any inline styles within the link text
+            const linkSegments = this.parseInlineStyles(linkText);
+            // Add link property to all segments
+            linkSegments.forEach(segment => {
+              segment.text.link = { url: linkUrl };
+            });
+            segments.push(...linkSegments);
+            
+            i = closeParenthesis + 1;
+            continue;
+          }
+        }
+        
         if (text.substr(i, 2) === '**' && text.indexOf('**', i + 2) !== -1) {
           if (currentText) {
             segments.push(createRichText(currentText, {...currentAnnotations}));
